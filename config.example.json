@@ -6,6 +6,10 @@
     "anon_key": "sb_publishable_2ynkuLM3hPegnHMFswA1_w_x50ZyPJs",
     "tabla": "ediciones"
   },
+  "cloudflare": {
+    "proyecto": "calendario-scuola",
+    "dominio": "calendarioscuolar.kamus.site"
+  },
   "github": {
     "repo": "calendario-scuola"
   },

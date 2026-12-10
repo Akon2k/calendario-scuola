@@ -31,8 +31,14 @@ def preparar(raiz: Path = RAIZ) -> Path:
     if not sujeto.startswith(("mailto:", "https://")):
         raise ValueError("Configura avisos.sujetos con mailto: o https://")
     repo = str((config.get("github") or {}).get("repo") or "calendario-scuola")
-    # Este proyecto tiene una URL fija; no adivinar otra cuenta de GitHub.
-    pagina = "https://akon2k.github.io/" + repo + "/"
+    # La página se publica en Cloudflare Pages: dominio propio si está puesto,
+    # si no el *.pages.dev del proyecto.
+    nube = config.get("cloudflare") or {}
+    dominio = str(nube.get("dominio") or "").strip().strip("/")
+    if dominio:
+        pagina = "https://" + dominio + "/"
+    else:
+        pagina = "https://" + str(nube.get("proyecto") or repo) + ".pages.dev/"
     if not re.fullmatch(r"[\w.-]+", repo) or urlparse(pagina).scheme != "https":
         raise ValueError("Nombre de repositorio no válido")
     if any("\n" in v or "\r" in v for v in (sujeto, publica, privada)):

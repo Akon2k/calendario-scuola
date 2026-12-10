@@ -1,24 +1,28 @@
 # -*- coding: utf-8 -*-
-"""Sube `salida/` a GitHub Pages: la URL fija de la PWA.
+"""Sube `salida/` a Cloudflare Pages: la URL fija de la PWA.
 
 La página (HTML + manifest + sw.js + iconos) queda publicada en
-`https://<usuario>.github.io/<repo>/` y se actualiza sola en cada corrida
-de la tarea programada. El código fuente NO se sube: sólo los archivos que
+`https://calendarioscuolar.kamus.site/` (y también en el
+`*.pages.dev` del proyecto) y se actualiza sola en cada corrida de la
+tarea programada. El código fuente NO se sube: sólo los archivos que
 genera `main.py` en `salida/`.
 
 Uso:
     python publicar.py            # sube sólo lo que cambió
     python publicar.py --forzar   # sube todo aunque no haya cambios
 
-Requiere GitHub CLI autenticado (`gh auth login`): de ahí sale el token
-(esta máquina ya está logueada). La configuración es el bloque «github»
+La subida a Cloudflare se hace con Wrangler (`npx wrangler pages deploy`),
+que usa la sesión con la que se autorizó una vez con
+`npx wrangler login`. La configuración es el bloque «cloudflare»
 de config.json:
 
-    "github": { "repo": "calendario-scuola" }
+    "cloudflare": { "proyecto": "calendario-scuola",
+                    "dominio": "calendarioscuolar.kamus.site" }
 
-Primera corrida: crea el repo público, sube los archivos, habilita Pages
-y espera a que compile. Si GitHub falla, deja el error en el log y devuelve
-código distinto de cero sin romper lo demás.
+Además, los mismos archivos quedan como respaldo en el repositorio
+público de GitHub (`gh auth login` una sola vez); ese repo ya no es el
+alojamiento: sólo conserva una copia versionada. Si algo falla, deja el
+error en el log y devuelve código distinto de cero sin romper lo demás.
 """
 
 from __future__ import annotations
@@ -27,9 +31,11 @@ import argparse
 import base64
 import hashlib
 import json
+import os
+import shutil
 import subprocess
 import sys
-import time
+import tempfile
 from datetime import datetime
 from pathlib import Path
 
@@ -48,6 +54,8 @@ SALIDA = RAIZ / "salida"
 LOGS = RAIZ / "logs"
 API = "https://api.github.com"
 REPO_POR_DEFECTO = "calendario-scuola"
+PROYECTO_POR_DEFECTO = "calendario-scuola"
+DOMINIO_POR_DEFECTO = "calendarioscuolar.kamus.site"
 
 # nombre local -> nombre en el repo (index.html es lo que Pages sirve como /)
 ARCHIVOS = [
@@ -104,7 +112,38 @@ def _huella(ruta: Path) -> str:
     return hashlib.sha256(ruta.read_bytes()).hexdigest()
 
 
-def publicar(repo: str, forzar: bool) -> str:
+def _wrangler(argumentos: list[str]) -> None:
+    """Corre `npx wrangler …` y falla (RuntimeError) si sale distinto de cero."""
+    entorno = dict(os.environ)
+    entorno["WRANGLER_SEND_METRICS"] = "false"
+    entorno["WRANGLER_HIDE_BANNER"] = "true"
+    comando = " ".join(f'"{a}"' if " " in a else a for a in ["npx", "-y", "wrangler",
+                                                              *argumentos])
+    try:
+        proceso = subprocess.run(comando, shell=True, capture_output=True,
+                                 text=True, encoding="utf-8", errors="replace",
+                                 cwd=RAIZ, env=entorno, timeout=600)
+    except OSError as exc:
+        raise RuntimeError(f"no se pudo correr Wrangler (¿está Node.js?): {exc}") from None
+    if proceso.returncode != 0:
+        detalle = ((proceso.stdout or "") + (proceso.stderr or "")).strip()
+        ultimas = [l for l in detalle.splitlines() if l.strip()][-3:]
+        raise RuntimeError("wrangler " + argumentos[0] + ": "
+                           + (" | ".join(ultimas) or f"error {proceso.returncode}"))
+
+
+def _publicar_cloudflare(proyecto: str) -> None:
+    """Sube los archivos publicados a Cloudflare Pages con Wrangler."""
+    with tempfile.TemporaryDirectory() as carpeta:
+        for origen, destino in ARCHIVOS:
+            if (SALIDA / origen).exists():
+                shutil.copy2(SALIDA / origen, Path(carpeta) / destino)
+        _wrangler(["pages", "deploy", carpeta, "--project-name", proyecto,
+                   "--branch", "main", "--commit-dirty=true"])
+    registrar(f"subido a Cloudflare Pages (proyecto «{proyecto}»)")
+
+
+def publicar(repo: str, forzar: bool, proyecto: str, dominio: str) -> str:
     """Sube los archivos cambiados y devuelve la URL pública."""
     ruta_html = SALIDA / "calendario_evaluaciones.html"
     if ruta_html.exists():
@@ -133,8 +172,11 @@ def publicar(repo: str, forzar: bool) -> str:
             or _huella(SALIDA / o) != estado.get(d)]
     if not plan:
         registrar("Página al día: nada que subir")
-        usuario_previo = str(estado.get("__usuario__") or "")
-        return f"https://{usuario_previo}.github.io/{repo}/" if usuario_previo else ""
+        return _url_publica(proyecto, dominio)
+
+    # Primero Cloudflare (el alojamiento de la página); después el respaldo
+    # en GitHub. Si GitHub falla, Cloudflare ya quedó actualizado.
+    _publicar_cloudflare(proyecto)
 
     sesion, usuario = _sesion()
     registro_repo = sesion.get(f"{API}/repos/{usuario}/{repo}", timeout=20)
@@ -177,57 +219,23 @@ def publicar(repo: str, forzar: bool) -> str:
                                f"{subido.text[:160]}")
         registrar(f"subido {destino} ({len(ruta.read_bytes()):,} bytes)")
 
-    # .nojekyll: sin él, Pages pasa los archivos por Jekyll y puede ignorarlos
-    if ".nojekyll" not in estado:
-        actual = sesion.get(f"{API}/repos/{usuario}/{repo}/contents/.nojekyll",
-                            params={"ref": rama}, timeout=20)
-        if actual.status_code == 404:
-            cuerpo = {"message": f"publicar {sello}",
-                      "content": "", "branch": rama}
-            r = sesion.put(f"{API}/repos/{usuario}/{repo}/contents/.nojekyll",
-                           json=cuerpo, timeout=30)
-            if r.status_code in (200, 201):
-                registrar("subido .nojekyll")
-        estado[".nojekyll"] = "hecho"
-
-    # Activar Pages si aún no lo está (409 = ya activo)
-    paginas = sesion.get(f"{API}/repos/{usuario}/{repo}/pages", timeout=20)
-    if paginas.status_code == 404:
-        activar = sesion.post(f"{API}/repos/{usuario}/{repo}/pages", timeout=30,
-                              json={"source": {"branch": rama, "path": "/"}})
-        if activar.status_code in (200, 201):
-            registrar("GitHub Pages activado")
-        elif activar.status_code != 409:
-            registrar(f"aviso: no se pudo activar Pages (HTTP {activar.status_code}); "
-                      "actívalo a mano en Settings → Pages")
-
-    # Esperar a que compile la primera versión (lo mejor de 90 s)
-    url = f"https://{usuario}.github.io/{repo}/"
-    for _ in range(45):
-        construccion = sesion.get(f"{API}/repos/{usuario}/{repo}/pages/builds/latest",
-                                  timeout=20)
-        if construccion.status_code == 200:
-            estado_build = construccion.json().get("status")
-            if estado_build == "built":
-                break
-            if estado_build in ("errored", "failure"):
-                registrar("aviso: la compilación de Pages reportó error")
-                break
-        time.sleep(2)
-    else:
-        registrar("aviso: Pages sigue compilando; la URL se habilita en unos minutos")
-
     # Guardar huellas sólo si todo salió bien (si no, se reintenta al próximo)
     nuevo_estado = {destino: _huella(SALIDA / origen)
                     for origen, destino in ARCHIVOS if (SALIDA / origen).exists()}
     nuevo_estado["__usuario__"] = usuario
-    nuevo_estado.update({k: v for k, v in estado.items() if k == ".nojekyll"})
     estado_ruta.write_text(json.dumps(nuevo_estado, indent=2), encoding="utf-8")
-    return url
+    return _url_publica(proyecto, dominio)
+
+
+def _url_publica(proyecto: str, dominio: str) -> str:
+    """La URL que queda publicada: el dominio propio, o la de pages.dev."""
+    if dominio:
+        return f"https://{dominio}/"
+    return f"https://{proyecto}.pages.dev/"
 
 
 def principal(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Publica la página en GitHub Pages.")
+    parser = argparse.ArgumentParser(description="Publica la página en Cloudflare Pages.")
     parser.add_argument("--forzar", action="store_true",
                         help="sube todos los archivos aunque no hayan cambiado")
     parser.add_argument("--config", type=Path, default=CONFIG)
@@ -239,9 +247,12 @@ def principal(argv: list[str] | None = None) -> int:
         registrar(f"No se pudo leer {args.config.name}: {exc}")
         return 1
     repo = str((config.get("github") or {}).get("repo") or REPO_POR_DEFECTO)
+    nube = config.get("cloudflare") or {}
+    proyecto = str(nube.get("proyecto") or PROYECTO_POR_DEFECTO)
+    dominio = str(nube.get("dominio") or "").strip().strip("/")
 
     try:
-        url = publicar(repo, args.forzar)
+        url = publicar(repo, args.forzar, proyecto, dominio)
     except RuntimeError as exc:
         registrar(f"ERROR AL PUBLICAR: {exc}")
         return 1

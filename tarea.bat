@@ -13,7 +13,7 @@ if errorlevel 1 (
     echo [%date% %time%] main.py fallo: no se publica ni se avisa >> "logs\tarea.log"
     exit /b 1
 )
-rem 2) Sube la pagina a GitHub Pages (URL fija de la PWA).
+rem 2) Sube la pagina a Cloudflare Pages (URL fija de la PWA).
 python publicar.py >> "logs\tarea.log" 2>&1
 rem 3) Envia los avisos (resumen del sabado + cambios del dia), solo de dia:
 rem    la corrida de la medianoche actualiza y publica, pero no avisa a nadie.

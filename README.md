@@ -19,15 +19,17 @@ con profesor, número (y sub-número cuando corresponde) y coeficiente.
 
 La página publicada está en:
 
-<https://akon2k.github.io/calendario-scuola/>
+<https://calendarioscuolar.kamus.site/> (Cloudflare Pages; respaldo en
+<https://calendario-scuola-96o.pages.dev/>)
 
 ## Lo que necesitas
 
 - Python 3 y las librerías de `requirements.txt` (`pip install -r requirements.txt`).
 - Tu RUT y contraseña de EduFácil, para escribirlos en `config.json`.
 - Para Outlook: Outlook de escritorio (versión 16.0) y `pip install pywin32`.
-- Para publicar la página: GitHub CLI autenticado una sola vez
-  (`gh auth login`).
+- Para publicar la página: Node.js y Wrangler autorizado una sola vez
+  (`npx wrangler login`). GitHub CLI (`gh auth login`) sólo si querés la
+  copia de respaldo en GitHub.
 - Opcional: una base de Supabase para las correcciones de la comunidad, y
   Docker para servir la página en la red local.
 
@@ -42,7 +44,7 @@ python main.py --formatos csv,json  # genera sólo esos formatos
 python main.py --sin-detalle        # sin profesor/ponderación (más rápido)
 python main.py --sin-resumen        # sin el resumen del sábado
 python main.py --guardar-html       # guarda el JSON crudo en debug/ (para investigar)
-python publicar.py                  # sube la página a GitHub Pages
+python publicar.py                  # sube la página a Cloudflare Pages
 python avisos.py                    # envía los avisos pendientes
 python avisos.py --probar           # arma los avisos y los imprime, sin enviar
 python avisos.py --probar-sabado    # envía el resumen real del próximo sábado (prueba)
@@ -468,27 +470,31 @@ que actualiza las citas en su lugar.
 Si no quieres que abra Outlook cada mañana, borra `--outlook ...` de
 `tarea.bat`.
 
-## Publicación en GitHub Pages (URL fija)
+## Publicación en Cloudflare Pages (URL fija)
 
 `python publicar.py` sube lo que genera `main.py` (el HTML como `index.html`,
-el manifest, `sw.js` y los iconos) al repositorio público
-**`Akon2k/calendario-scuola`**, y la página queda viva en la URL de arriba.
+el manifest, `sw.js` y los iconos) a **Cloudflare Pages**, y la página queda
+viva en `https://calendarioscuolar.kamus.site/`.
 
-- Primera corrida: crea el repo, sube todo, activa Pages y espera la
-  compilación (unos 25 segundos). Las siguientes suben sólo los archivos que
-  cambiaron.
-- Usa el GitHub CLI (`gh auth login`), de ahí sale el token. El nombre del
-  repo se cambia en `config.json → github.repo` (al cambiarlo cambia la URL:
-  la PWA instalada tendría que volver a agregarse).
-- Desde este commit, el repositorio contiene además **el código fuente** y
-  este README. Los archivos de la raíz (`index.html`, `sw.js`, `manifest`,
-  iconos) son la página publicada: los actualiza `publicar.py`, no los edites
-  a mano.
+- La subida la hace Wrangler (`npx wrangler pages deploy`), que usa la sesión
+  autorizada una sola vez con `npx wrangler login`. Necesita Node.js.
+- El proyecto y el dominio se cambian en
+  `config.json → cloudflare.proyecto` y `cloudflare.dominio`.
+- Después de subir a Cloudflare, los mismos archivos quedan como **copia de
+  respaldo** en el repositorio público **`Akon2k/calendario-scuola`** (con
+  GitHub CLI, `gh auth login`). Ese repo ya no es el alojamiento: sólo
+  conserva una copia versionada de la página y el código fuente.
+- Sólo se suben los archivos que cambiaron. `--forzar` sube todo igual.
+- El dominio propio necesita un registro DNS **CNAME** del subdominio hacia
+  `calendario-scuola-96o.pages.dev` (sin proxy obligatorio, pero conviene
+  dejarlo proxied). El certificado lo emite Cloudflare solo.
 - Es una URL pública y estable: quien la tenga ve el calendario (asignaturas,
   fechas, contenidos y profesores; **no** van el RUT ni la contraseña). Es el
   enlace para compartir con las familias.
-- Si vas a subir cambios desde tu PC, primero `git pull` (la tarea programada
-  sube la página sola todos los días y el repo avanza), y después tu commit.
+- Al cambiar de dominio (por ejemplo desde GitHub Pages) la PWA instalada y
+  los avisos quedan atados al origen viejo: hay que volver a instalar la app y
+  reactivar los avisos en la URL nueva.
+- Si vas a subir cambios desde tu PC, primero `git pull`, y después tu commit.
 
 La carpeta Docker (`localhost:8080`, y la URL del túnel de Cloudflare si está
 levantado) sigue funcionando igual para la red local:
@@ -520,7 +526,7 @@ salida queda en `logs/avisos_dia.log`.
 1. exporta los archivos **y sincroniza Outlook** con
    `python main.py --outlook`: todo el calendario, sin tope de fecha, para
    que Outlook quede igual que la página pase lo que pase;
-2. `python publicar.py` → sube la página a GitHub Pages;
+2. `python publicar.py` → sube la página a Cloudflare Pages;
 3. `python avisos.py` → envía los avisos pendientes, **sólo entre 08:00 y
    21:59**: la corrida de la medianoche actualiza y publica, pero no manda
    notificaciones de madrugada.
@@ -539,7 +545,7 @@ generan antes).
 ```
 main.py             programa principal: baja todo y genera todo
 avisos.py           los avisos (sábado y cambios)
-publicar.py         sube la página a GitHub Pages
+publicar.py         sube la página a Cloudflare Pages
 generar_vapid.py    genera las llaves de los avisos
 botscuola/          bot de Apps Script, instalación y plantilla SQL sin claves
 edufacil/
