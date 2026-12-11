@@ -101,6 +101,13 @@ La función usa la clave de servicio **sólo dentro de Supabase**. El HTML sólo
 incluye una publishable key, protegida por RLS. El secreto administrativo no
 es el de los avisos y no debe copiarse a la web, las pruebas ni GitHub.
 
+CORS: `origenPermitido` en `core.mjs` sólo acepta el origen de producción
+(`https://calendarioscuolar.kamus.site`), su `*.pages.dev` y el servidor local
+de vistas previas. Al cambiar de dominio hay que agregar el nuevo origen y
+**volver a desplegar** la función; si no, el navegador recibe
+`403 Origen no permitido` sin cabecera CORS y el `fetch` falla como
+`Failed to fetch`. El cambio se comprueba en `test_noticias_backend.mjs`.
+
 Para pausar la revisión automática sin tocar los avisos:
 
 ```sql
