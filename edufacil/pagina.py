@@ -1534,8 +1534,10 @@ _PLANTILLA = r"""<!DOCTYPE html>
   }
 
   var hoy = iso(new Date());
-  var dentro = hoy >= D.desde && hoy <= D.hasta;
-  var inicial = dentro ? hoy : D.desde;
+  // Si hoy es anterior al calendario se abre en el primer mes con datos; si ya
+  // pasó la última evaluación, en el mes de esa última evaluación: abrir en el
+  // primer mes dejaba a las familias en marzo después de terminar el año.
+  var inicial = hoy < D.desde ? D.desde : (hoy > D.hasta ? D.hasta : hoy);
   var partes = inicial.split('-');
   var anio = Number(partes[0]);
   var mes = Number(partes[1]) - 1;
@@ -1774,7 +1776,7 @@ _PLANTILLA = r"""<!DOCTYPE html>
     mes++; if (mes > 11) { mes = 0; anio++; } pintarMes();
   });
   document.getElementById('hoy').addEventListener('click', function () {
-    var base = (hoy >= D.desde && hoy <= D.hasta) ? hoy : D.desde;
+    var base = hoy < D.desde ? D.desde : (hoy > D.hasta ? D.hasta : hoy);
     var p = base.split('-');
     anio = Number(p[0]); mes = Number(p[1]) - 1; elegida = base;
     pintarMes(); pintarDetalle();
