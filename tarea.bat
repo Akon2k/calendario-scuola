@@ -3,6 +3,12 @@ rem Ejecucion silenciosa para la Tarea Programada de Windows.
 cd /d "%~dp0"
 set PYTHONUTF8=1
 if not exist logs mkdir logs
+rem 0) Avisos de fecha fija (Navidad y Ano Nuevo): salen en punto de la
+rem    medianoche, solo esos dos dias. Va PRIMERO para que el saludo llegue
+rem    apenas cambia la fecha, sin esperar el scrapeo ni la publicacion.
+rem    Cualquier otro dia no envia nada ni escribe en el log. El resto de
+rem    avisos mantiene su horario de dia (08:00-22:00).
+python avisos.py --solo-especiales >> "logs\tarea.log" 2>&1
 rem 1) Baja el calendario, regenera salida/ y sincroniza Outlook (carpeta
 rem    Scuola Rafaela) con TODO el calendario, sin tope de fecha: lo que
 rem    cambie en el sitio se refleja en Outlook entero, no sólo desde una

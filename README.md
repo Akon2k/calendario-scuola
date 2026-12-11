@@ -266,10 +266,13 @@ La estrategia es sencilla:
 - Si un cambio quedó pendiente (por ejemplo, la red falló), se suma al
   próximo aviso bajo el título «Cambios:».
 - **Navidad y Año Nuevo**: avisos de fecha fija (`ESPECIALES` en `avisos.py`)
-  que salen una sola vez al año, desde las 09:00. Si ese día el PC estaba
-  apagado, se tolera el día siguiente; pasado eso se descartan. El año no va
-  en la fecha (`12-25`, `01-01`), así que se repiten solos; el registro de lo
-  enviado queda en `logs/especiales_enviados.json`.
+  que salen **en punto de la medianoche** (00:00) del 25/12 y del 01/01, una
+  vez al año. Los dispara `tarea.bat` con `python avisos.py
+  --solo-especiales`, que no manda resumen ni cambios. Si ese día el PC estaba
+  apagado, la corrida de la mañana los recupera (se tolera el día siguiente;
+  después se descartan). El año no va en la fecha (`12-25`, `01-01`), así que
+  se repiten solos; el registro de lo enviado queda en
+  `logs/especiales_enviados.json`.
 
 El formato del resumen es un dato por línea:
 

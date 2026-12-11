@@ -65,11 +65,14 @@ SUJETO_POR_DEFECTO = "https://edufacil.cl"
 
 # Avisos de fecha fija: se envían una vez al año, desde la hora indicada.
 # La fecha va como «mes-día»: no lleva año, así se repiten todos los años.
+# hora 0 = en punto de la medianoche del día (tarea.bat los dispara a las 00:00
+# con --solo-especiales; si el PC estaba apagado, la corrida de la mañana los
+# recupera).
 ESPECIALES = [
     {
         "tag": "navidad",
         "fecha": "12-25",
-        "hora": 9,
+        "hora": 0,
         "titulo": "✨🎄 ¡Feliz Navidad les desea nuestra aplicación! 🎄✨",
         "cuerpo": (
             "Que estas fiestas sean un hermoso momento de recogimiento, unión "
@@ -81,7 +84,7 @@ ESPECIALES = [
     {
         "tag": "anio-nuevo",
         "fecha": "01-01",
-        "hora": 9,
+        "hora": 0,
         "titulo": "🥂✨ ¡Feliz Año Nuevo les desea esta aplicación! ✨🥂",
         "cuerpo": (
             "Cerramos este ciclo agradeciendo todo lo compartido. Ahora es "
@@ -580,6 +583,10 @@ def principal(argv: list[str] | None = None) -> int:
     parser.add_argument("--probar-sabado", action="store_true",
                         help="manda a los suscritos el resumen real del "
                              "próximo sábado, sin tocar el estado")
+    parser.add_argument("--solo-especiales", action="store_true",
+                        help="sólo los avisos de fecha fija (Navidad, Año "
+                             "Nuevo): no envía resumen ni cambios ni toca su "
+                             "estado. Lo usa la corrida de las 00:00")
     parser.add_argument("--config", type=Path, default=CONFIG)
     args = parser.parse_args(argv)
 
@@ -610,7 +617,9 @@ def principal(argv: list[str] | None = None) -> int:
 
     filas: list[dict] = []
     nube_ok = True
-    if not args.sin_correcciones:
+    if args.solo_especiales:
+        pass                      # a medianoche no hace falta consultar la nube
+    elif not args.sin_correcciones:
         try:
             nube = ediciones.cargar_nube(config)
             if nube is None:
@@ -624,22 +633,26 @@ def principal(argv: list[str] | None = None) -> int:
 
     # Sin nube no se toca el estado de cambios: lo que quedó pendiente se
     # cuenta en la próxima corrida buena (si no, se anunciaría «al revés»).
-    cambios_activos = nube_ok and not args.sin_correcciones
+    cambios_activos = (nube_ok and not args.sin_correcciones
+                       and not args.solo_especiales)
     hoy = date.today()
     estado = cargar_estado()
     estado_prepara = estado if cambios_activos else {
         "ultimo_resumen": estado.get("ultimo_resumen")}
 
-    mensajes = preparar_mensajes(registros, filas, hoy=hoy,
-                                 estado=estado_prepara)
-    if args.probar_sabado:
-        mensajes = mensajes_de_sabado(registros, hoy=hoy)
-        if not mensajes:
-            registrar("--probar-sabado: la semana que viene no tiene "
-                      "resumen de sábado para probar")
-            return 0
-    if args.enviar_prueba:
-        mensajes = [mensaje_prueba()]
+    if args.solo_especiales:
+        mensajes = []                 # sólo fechas fijas: nada de resumen/cambios
+    else:
+        mensajes = preparar_mensajes(registros, filas, hoy=hoy,
+                                     estado=estado_prepara)
+        if args.probar_sabado:
+            mensajes = mensajes_de_sabado(registros, hoy=hoy)
+            if not mensajes:
+                registrar("--probar-sabado: la semana que viene no tiene "
+                          "resumen de sábado para probar")
+                return 0
+        if args.enviar_prueba:
+            mensajes = [mensaje_prueba()]
 
     # Avisos de fecha fija (Navidad, Año Nuevo): se suman a lo que ya había.
     # Las pruebas nunca los tocan ni alteran su estado.
@@ -664,6 +677,8 @@ def principal(argv: list[str] | None = None) -> int:
                    if m.get("tag") == "cambios" or m.get("incluye_cambios")}
 
     if not mensajes:
+        if args.solo_especiales:
+            return 0              # hoy no hay ningún saludo de fecha fija
         registrar("Sin cambios ni resumen pendiente: no se envía nada")
         if cambios_activos:
             nuevo = dict(estado)
@@ -706,21 +721,23 @@ def principal(argv: list[str] | None = None) -> int:
 
     # El estado sólo avanza con lo que de verdad llegó: si un envío falló,
     # queda pendiente y la próxima corrida lo reintenta. Las pruebas
-    # (--enviar-prueba, --probar-sabado) jamás tocan el estado.
+    # (--enviar-prueba, --probar-sabado) jamás tocan el estado, y la corrida de
+    # medianoche (--solo-especiales) tampoco: sólo mueve el de fechas fijas.
     if not (args.enviar_prueba or args.probar_sabado):
-        nuevo = dict(estado)
-        if cambios_activos:
-            if entregados & por_cambios:
-                nuevo["huellas"] = instantanea(registros, filas)
-                nuevo["ultima_edicion"] = _sello_nuevo(
-                    filas, estado.get("ultima_edicion"))
-            elif not por_cambios:
-                nuevo.setdefault("huellas", instantanea(registros, filas))
-                nuevo.setdefault("ultima_edicion",
-                                 datetime.now().astimezone().isoformat())
-        if entregados & por_resumen:
-            nuevo["ultimo_resumen"] = hoy.isoformat()
-        guardar_estado(nuevo)
+        if not args.solo_especiales:
+            nuevo = dict(estado)
+            if cambios_activos:
+                if entregados & por_cambios:
+                    nuevo["huellas"] = instantanea(registros, filas)
+                    nuevo["ultima_edicion"] = _sello_nuevo(
+                        filas, estado.get("ultima_edicion"))
+                elif not por_cambios:
+                    nuevo.setdefault("huellas", instantanea(registros, filas))
+                    nuevo.setdefault("ultima_edicion",
+                                     datetime.now().astimezone().isoformat())
+            if entregados & por_resumen:
+                nuevo["ultimo_resumen"] = hoy.isoformat()
+            guardar_estado(nuevo)
         if por_especial:
             entregados_esp = [especial for indice, especial in por_especial.items()
                               if indice in entregados]
