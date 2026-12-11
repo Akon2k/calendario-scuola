@@ -26,6 +26,13 @@ test('lecturas públicas sólo por id conocido; administración privada', async 
   assert.equal((await handler(req('?url=http://127.0.0.1'))).status, 400);
   assert.equal((await handler(req('', {method: 'DELETE'}))).status, 405);
   assert.equal((await handler(req('?id=' + id, {headers: {Origin: 'https://evil.example'}}))).status, 403);
+  // Orígenes de producción: dominio propio de Cloudflare Pages y su *.pages.dev.
+  for (const origen of ['https://calendarioscuolar.kamus.site',
+                        'https://calendario-scuola-96o.pages.dev']) {
+    const permitido = await handler(req('?id=' + id, {headers: {Origin: origen}}));
+    assert.equal(permitido.status, 200, 'debe permitir ' + origen);
+    assert.equal(permitido.headers.get('Access-Control-Allow-Origin'), origen);
+  }
   const r = await handler(req('', {method: 'POST', headers: {'x-noticias-secret': 'secreto-de-prueba'}}));
   assert.equal(r.status, 200);
 });

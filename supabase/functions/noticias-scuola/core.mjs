@@ -51,6 +51,10 @@ export function extraerTexto(html, parseHTML) {
 
 function origenPermitido(origen) {
   if (!origen) return true; // cron y clientes sin navegador; los datos son públicos.
+  // La página se publica en Cloudflare Pages: dominio propio y el *.pages.dev.
+  if (origen === 'https://calendarioscuolar.kamus.site') return true;
+  if (origen === 'https://calendario-scuola-96o.pages.dev') return true;
+  // Origen anterior (GitHub Pages, retirado): se conserva por compatibilidad.
   if (origen === 'https://akon2k.github.io') return true;
   try {
     const u = new URL(origen);
