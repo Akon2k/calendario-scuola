@@ -4,7 +4,9 @@
 - Ruta: `E:\Proyectos Antigravity\CalendarioEvaScuola`.
 - Aplicación: calendario escolar, documentos, comunicados, noticias y listón informativo.
 - Stack: Python, HTML/CSS y JavaScript sin framework; Supabase/PostgreSQL y Edge Functions TypeScript/JavaScript.
-- Publicación: GitHub Pages. No crear un backend ASP.NET, login, JWT, EF Core ni Tailwind por herencia de otra plantilla.
+- Publicación: Cloudflare Pages (proyecto `calendario-scuola`, dominio `https://calendarioscuolar.kamus.site/`)
+  mediante Wrangler; GitHub solo conserva una copia de respaldo del código y de la página, sin GitHub Pages.
+  No crear un backend ASP.NET, login, JWT, EF Core ni Tailwind por herencia de otra plantilla.
 - Los agentes no fijan un modelo: heredan el modelo seleccionado en la sesión. No se garantiza gratuidad.
   Los alias de proveedores conservados en opencode.json son opcionales y no deben activarse sin elección del usuario.
 
@@ -17,7 +19,7 @@
 - `vista_noticias_scuola.py`, `supabase/functions/noticias-scuola/`, SQL de noticias: caché, lector y traducciones.
 - `avisos.py`, `supabase/functions/avisos-ediciones/`, SQL de avisos: Web Push y sus reintentos.
 - `botscuola/BotScuola.gs`: comunicados mediante Apps Script; no acceder a correos reales durante una auditoría.
-- `publicar.py`, `tarea.bat`, `instalar_tarea.ps1`: publicación y automatización de Windows.
+- `publicar.py`, `tarea.bat`, `instalar_tarea.ps1`: publicación en Cloudflare Pages (Wrangler) y automatización de Windows.
 - `docs/noticias_scuola.md`, `docs/avisos_inmediatos.md`: operación; contrastar la documentación con el código.
 
 ## Requisitos que deben conservarse
@@ -47,5 +49,10 @@
 - Brave puede necesitar habilitar los servicios de Google para mensajes push; no asumir que es incompatible.
 - `test_nube.py` modifica producción. `test_pipeline.py` genera archivos y debe aislarse en una carpeta temporal.
 - `ejecutar.bat`, `tarea.bat`, `publicar.py` y algunas opciones de `avisos.py` tienen efectos reales: no usarlos para verificar sin permiso.
+- `publicar.py` necesita Node.js y una sesión de Wrangler (`npx wrangler login`, guardada en el perfil).
+  El dominio propio depende de un CNAME proxied hacia `calendario-scuola-96o.pages.dev`; el certificado lo emite Cloudflare.
+  El token de Wrangler no permite editar DNS: ese registro se administra aparte.
+- Avisos y PWA están atados al origen: al cambiar de dominio hay que reinstalar la app y volver a pulsar «Avisos».
+  Las suscripciones del origen anterior quedan caducas y se descartan solas (404/410).
 - Revisa pruebas Python/Node específicas antes de ejecutarlas. Los mocks no verifican entregas push, facturación ni producción.
 - No asumir cantidades fijas de noticias o comunicados: comprobar los datos sin exponer información privada.
