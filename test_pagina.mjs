@@ -396,8 +396,9 @@ const disparar = (el, tipo) => {
   (el.listeners[tipo] || []).forEach((fn) => fn({ currentTarget: el, target: el }));
 };
 const cambiar = (el) => disparar(el, "change");
-const itemDe = (caja, asig) => caja.children.find(
-  (c) => c.children && c.children[0] && c.children[0].textContent === asig);
+const itemDe = (caja, asig, titulo) => caja.children.filter(
+  (c) => c.children && c.children[0] && c.children[0].textContent === asig)
+  .find((c) => titulo === undefined || c.children[1].textContent === titulo);
 const barraDe = (item) => item && item.children.find(
   (c) => c.className === "acciones-item");
 
@@ -479,7 +480,7 @@ for (const ev of datos.eventos.filter((e) => e.f.startsWith("2026-10-"))) {
     fallo("detalle del " + ev.f + ": " + det.children.length
           + " bloques y " + delDia + " evaluaciones");
 
-  const item = itemDe(det, ev.a);
+  const item = itemDe(det, ev.a, nombreDe(ev));
   if (!item) { fallo("no aparece " + ev.a + " el " + ev.f); break; }
   const tit = item.children[1].textContent;
   const meta = item.children[2].textContent;
