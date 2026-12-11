@@ -325,6 +325,30 @@ def main() -> int:
             avisos.ESPECIALES_ESTADO = original
     print(" guardar/cargar: queda en logs/especiales_enviados.json")
 
+    print("\n== avisos: parámetros del push (ttl y urgencia) ==")
+    capturado = {}
+
+    def falso_webpush(**kwargs):
+        capturado.update(kwargs)
+
+    import pywebpush
+    original_push = pywebpush.webpush
+    pywebpush.webpush = falso_webpush
+    try:
+        resultado = avisos.enviar(
+            {"url": "https://ejemplo.invalid", "key": "x"},
+            {"vapid_privada": "k", "sujetos": "https://edufacil.cl"},
+            {"endpoint": "https://fcm.googleapis.com/fcm/send/abc",
+             "p256dh": "p", "auth": "a"},
+            {"titulo": "Prueba", "cuerpo": "cuerpo", "tag": "navidad"})
+    finally:
+        pywebpush.webpush = original_push
+    assert resultado == "ok", resultado
+    # Sin TTL el aviso se pierde si el teléfono está dormido (valor por omisión 0).
+    assert capturado["ttl"] == 86400, capturado.get("ttl")
+    assert capturado["headers"]["Urgency"] == "high", capturado["headers"]
+    print(" ttl de 24 h y urgencia alta: el teléfono dormido no pierde el aviso")
+
     print("\nTODO OK")
     return 0
 

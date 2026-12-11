@@ -554,6 +554,13 @@ def enviar(sup: dict, avisos: dict, suscripcion: dict, mensaje: dict) -> str:
             }, ensure_ascii=False),
             vapid_private_key=avisos["vapid_privada"],
             vapid_claims={"sub": str(avisos.get("sujetos") or SUJETO_POR_DEFECTO)},
+            # ttl=0 (el valor por omisión de pywebpush) descarta el aviso si el
+            # teléfono está dormido o sin red en ese instante. Con un día de
+            # vigencia FCM lo guarda y lo entrega cuando el equipo despierta.
+            ttl=24 * 60 * 60,
+            # «high» evita que Android lo aplace hasta la próxima ventana de
+            # mantenimiento (Doze).
+            headers={"Urgency": "high"},
         )
         return "ok"
     except WebPushException as exc:
