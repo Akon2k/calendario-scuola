@@ -587,6 +587,10 @@ def principal(argv: list[str] | None = None) -> int:
                         help="sólo los avisos de fecha fija (Navidad, Año "
                              "Nuevo): no envía resumen ni cambios ni toca su "
                              "estado. Lo usa la corrida de las 00:00")
+    parser.add_argument("--probar-especial", metavar="TAG",
+                        choices=[especial["tag"] for especial in ESPECIALES],
+                        help="manda ese aviso de fecha fija tal cual saldrá, "
+                             "sin marcarlo como enviado (para probar)")
     parser.add_argument("--config", type=Path, default=CONFIG)
     args = parser.parse_args(argv)
 
@@ -653,11 +657,24 @@ def principal(argv: list[str] | None = None) -> int:
                 return 0
         if args.enviar_prueba:
             mensajes = [mensaje_prueba()]
+        if args.probar_especial:
+            elegido = next((especial for especial in ESPECIALES
+                            if especial["tag"] == args.probar_especial), None)
+            if elegido is None:
+                registrar("--probar-especial: no existe «"
+                          + args.probar_especial + "»")
+                return 2
+            mensajes = [{"titulo": elegido["titulo"],
+                         "cuerpo": elegido["cuerpo"],
+                         "tag": elegido["tag"]}]
+            registrar(f"Prueba del aviso «{elegido['tag']}»: no se marca como "
+                      "enviado, saldrá igual en su fecha")
 
     # Avisos de fecha fija (Navidad, Año Nuevo): se suman a lo que ya había.
     # Las pruebas nunca los tocan ni alteran su estado.
     enviados_especiales = cargar_especiales()
-    especiales = ([] if (args.enviar_prueba or args.probar_sabado)
+    especiales = ([] if (args.enviar_prueba or args.probar_sabado
+                         or args.probar_especial)
                   else especiales_pendientes(hoy, datetime.now(),
                                              enviados_especiales))
     por_especial: dict[int, dict] = {}
@@ -723,7 +740,7 @@ def principal(argv: list[str] | None = None) -> int:
     # queda pendiente y la próxima corrida lo reintenta. Las pruebas
     # (--enviar-prueba, --probar-sabado) jamás tocan el estado, y la corrida de
     # medianoche (--solo-especiales) tampoco: sólo mueve el de fechas fijas.
-    if not (args.enviar_prueba or args.probar_sabado):
+    if not (args.enviar_prueba or args.probar_sabado or args.probar_especial):
         if not args.solo_especiales:
             nuevo = dict(estado)
             if cambios_activos:
