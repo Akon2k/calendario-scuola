@@ -60,7 +60,38 @@ LOGS = RAIZ / "logs"
 ARCHIVO_JSON = RAIZ / "salida" / "calendario_evaluaciones.json"
 CADUCAS = LOGS / "suscripciones_caducas.txt"
 ESTADO = LOGS / "avisos_estado.json"
+ESPECIALES_ESTADO = LOGS / "especiales_enviados.json"
 SUJETO_POR_DEFECTO = "https://edufacil.cl"
+
+# Avisos de fecha fija: se envían una vez al año, desde la hora indicada.
+# La fecha va como «mes-día»: no lleva año, así se repiten todos los años.
+ESPECIALES = [
+    {
+        "tag": "navidad",
+        "fecha": "12-25",
+        "hora": 9,
+        "titulo": "✨🎄 ¡Feliz Navidad les desea nuestra aplicación! 🎄✨",
+        "cuerpo": (
+            "Que estas fiestas sean un hermoso momento de recogimiento, unión "
+            "y profunda paz para todos ustedes. Les deseamos de corazón que "
+            "disfruten junto a los más pequeños la magia, la ternura y lo "
+            "verdaderamente sencillo y bonito de esta Navidad. 🌟❤️"
+        ),
+    },
+    {
+        "tag": "anio-nuevo",
+        "fecha": "01-01",
+        "hora": 9,
+        "titulo": "🥂✨ ¡Feliz Año Nuevo les desea esta aplicación! ✨🥂",
+        "cuerpo": (
+            "Cerramos este ciclo agradeciendo todo lo compartido. Ahora es "
+            "momento de desconectarse, recargar energías y disfrutar de un "
+            "merecido descanso en familia. Que este nuevo año venga cargado de "
+            "salud, alegría y buenos momentos. ☀️🌴\n\n"
+            "¡A descansar y nos vemos en marzo con las pilas recargadas! 🚀❤️"
+        ),
+    },
+]
 
 
 def registrar(mensaje: str) -> None:
@@ -414,6 +445,50 @@ def mensaje_prueba() -> dict:
     }
 
 
+def cargar_especiales() -> dict:
+    """Qué avisos de fecha fija ya salieron: {tag: «AAAA-MM-DD»}."""
+    try:
+        datos = json.loads(ESPECIALES_ESTADO.read_text(encoding="utf-8"))
+        return datos if isinstance(datos, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def guardar_especiales(datos: dict) -> None:
+    try:
+        LOGS.mkdir(exist_ok=True)
+        ESPECIALES_ESTADO.write_text(json.dumps(datos, indent=2),
+                                     encoding="utf-8")
+    except OSError:
+        pass
+
+
+def especiales_pendientes(hoy: date, ahora: datetime,
+                          enviados: dict | None = None) -> list[dict]:
+    """Avisos de fecha fija que tocan en esta corrida (uno por año).
+
+    Sale el mismo día desde la hora indicada. Si ese día no hubo corrida (PC
+    apagado), se tolera el día siguiente para no perder el saludo; pasado eso
+    se descarta, porque un «Feliz Navidad» el 28 no tiene sentido.
+    """
+    enviados = enviados or {}
+    pendientes = []
+    for especial in ESPECIALES:
+        mes, dia = (int(parte) for parte in especial["fecha"].split("-"))
+        objetivo = date(hoy.year, mes, dia)
+        if objetivo > hoy:                 # enero: la fecha es del año anterior
+            objetivo = date(hoy.year - 1, mes, dia)
+        dias = (hoy - objetivo).days
+        if dias not in (0, 1):
+            continue
+        if enviados.get(especial["tag"]) == objetivo.isoformat():
+            continue
+        if dias == 0 and ahora.hour < int(especial.get("hora", 9)):
+            continue
+        pendientes.append({**especial, "objetivo": objetivo.isoformat()})
+    return pendientes
+
+
 def mensajes_de_sabado(registros: list[dict],
                        hoy: date | None = None) -> list[dict]:
     """El aviso real del próximo sábado, para `--probar-sabado`.
@@ -565,6 +640,20 @@ def principal(argv: list[str] | None = None) -> int:
             return 0
     if args.enviar_prueba:
         mensajes = [mensaje_prueba()]
+
+    # Avisos de fecha fija (Navidad, Año Nuevo): se suman a lo que ya había.
+    # Las pruebas nunca los tocan ni alteran su estado.
+    enviados_especiales = cargar_especiales()
+    especiales = ([] if (args.enviar_prueba or args.probar_sabado)
+                  else especiales_pendientes(hoy, datetime.now(),
+                                             enviados_especiales))
+    por_especial: dict[int, dict] = {}
+    for especial in especiales:
+        por_especial[len(mensajes)] = especial
+        mensajes.append({"titulo": especial["titulo"],
+                         "cuerpo": especial["cuerpo"],
+                         "tag": especial["tag"]})
+
     if args.probar:
         print(json.dumps(mensajes, ensure_ascii=False, indent=2))
         return 0
@@ -632,6 +721,15 @@ def principal(argv: list[str] | None = None) -> int:
         if entregados & por_resumen:
             nuevo["ultimo_resumen"] = hoy.isoformat()
         guardar_estado(nuevo)
+        if por_especial:
+            entregados_esp = [especial for indice, especial in por_especial.items()
+                              if indice in entregados]
+            for especial in entregados_esp:
+                enviados_especiales[especial["tag"]] = especial["objetivo"]
+            if entregados_esp:
+                guardar_especiales(enviados_especiales)
+                registrar("Avisos especiales enviados: "
+                          + ", ".join(e["tag"] for e in entregados_esp))
 
     resumen = (f"Avisos: {enviados} enviados, {fallidos} con error, "
                f"{fuera} caducas · {len(vivas)} suscripciones vivas de "

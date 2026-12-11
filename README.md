@@ -265,6 +265,11 @@ La estrategia es sencilla:
   día: la tarea de avisos corre cada hora de 08:00 a 22:00.
 - Si un cambio quedó pendiente (por ejemplo, la red falló), se suma al
   próximo aviso bajo el título «Cambios:».
+- **Navidad y Año Nuevo**: avisos de fecha fija (`ESPECIALES` en `avisos.py`)
+  que salen una sola vez al año, desde las 09:00. Si ese día el PC estaba
+  apagado, se tolera el día siguiente; pasado eso se descartan. El año no va
+  en la fecha (`12-25`, `01-01`), así que se repiten solos; el registro de lo
+  enviado queda en `logs/especiales_enviados.json`.
 
 El formato del resumen es un dato por línea:
 

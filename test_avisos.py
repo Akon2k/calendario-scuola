@@ -278,6 +278,53 @@ def main() -> int:
             avisos.CADUCAS = original
     print(" caducas: apunta una vez y se acuerda de ambas")
 
+    print("\n== avisos: fechas fijas (Navidad y Año Nuevo) ==")
+    from datetime import datetime as _dt
+
+    def cuando(anio, mes, dia, hora=8):
+        return date(anio, mes, dia), _dt(anio, mes, dia, hora, 0)
+
+    # Todavía no es la fecha: no sale nada.
+    assert avisos.especiales_pendientes(*cuando(2026, 12, 24)) == []
+    # Es el día pero antes de las 09:00: espera.
+    assert avisos.especiales_pendientes(*cuando(2026, 12, 25, 8)) == []
+    # Es el día y ya pasaron las 09:00: sale.
+    pendientes = avisos.especiales_pendientes(*cuando(2026, 12, 25, 9))
+    assert len(pendientes) == 1 and pendientes[0]["tag"] == "navidad", pendientes
+    assert pendientes[0]["objetivo"] == "2026-12-25"
+    # Si el PC estaba apagado ese día, se tolera el siguiente a cualquier hora.
+    pendientes = avisos.especiales_pendientes(*cuando(2026, 12, 26, 8))
+    assert len(pendientes) == 1 and pendientes[0]["objetivo"] == "2026-12-25"
+    # Pasado mañana ya no: un saludo tarde no tiene sentido.
+    assert avisos.especiales_pendientes(*cuando(2026, 12, 27)) == []
+    # Ya enviado ese año: no se repite.
+    assert avisos.especiales_pendientes(
+        *cuando(2026, 12, 25, 12), {"navidad": "2026-12-25"}) == []
+    # Al año siguiente vuelve a salir.
+    pendientes = avisos.especiales_pendientes(
+        *cuando(2027, 12, 25, 9), {"navidad": "2026-12-25"})
+    assert len(pendientes) == 1 and pendientes[0]["objetivo"] == "2027-12-25"
+    # Año Nuevo: en enero la fecha objetivo es la del año anterior.
+    pendientes = avisos.especiales_pendientes(*cuando(2027, 1, 1, 9))
+    assert [p["tag"] for p in pendientes] == ["anio-nuevo"], pendientes
+    assert pendientes[0]["objetivo"] == "2027-01-01"
+    # El 25/12 no aparece también Año Nuevo (todavía no toca).
+    pendientes = avisos.especiales_pendientes(*cuando(2026, 12, 25, 9))
+    assert [p["tag"] for p in pendientes] == ["navidad"], pendientes
+    print(" navidad y año nuevo: una vez al año, con gracia de un día")
+
+    print("\n== avisos: estado de las fechas fijas ==")
+    original = avisos.ESPECIALES_ESTADO
+    with tempfile.TemporaryDirectory() as tmp:
+        avisos.ESPECIALES_ESTADO = Path(tmp) / "especiales.json"
+        try:
+            assert avisos.cargar_especiales() == {}
+            avisos.guardar_especiales({"navidad": "2026-12-25"})
+            assert avisos.cargar_especiales() == {"navidad": "2026-12-25"}
+        finally:
+            avisos.ESPECIALES_ESTADO = original
+    print(" guardar/cargar: queda en logs/especiales_enviados.json")
+
     print("\nTODO OK")
     return 0
 
